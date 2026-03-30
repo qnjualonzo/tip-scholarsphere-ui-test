@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
-import { authAPI, lookupAPI } from '../services/api.js';
+import { useState, useRef } from 'react';
+import { authAPI } from '../services/api.js';
 
 const _style = document.createElement('style');
 _style.innerHTML = `
@@ -99,22 +99,10 @@ export default function Login() {
   const [authError, setAuthError]         = useState('');
 
   const [fullName, setFullName]           = useState('');
-  const [dept, setDept]                   = useState('');
-  const [college, setCollege]             = useState('');  // Changed from 'role' to 'college'
-  const [campus, setCampus]               = useState('');
   const [signupEmail, setSignupEmail]     = useState('');
   const [signupPass, setSignupPass]       = useState('');
   const [repeatPass, setRepeatPass]       = useState('');
   const [signupError, setSignupError]     = useState('');
-
-  // Dynamic dropdown data
-  const [departments, setDepartments]     = useState([]);
-  const [colleges, setColleges]           = useState([]);  // Will store objects with {id, name}
-  const [campuses, setCampuses]           = useState([]);
-  const [filteredDepartments, setFilteredDepartments] = useState([]);  // Departments for selected college
-  const [selectedCollegeId, setSelectedCollegeId] = useState('');  // Track selected college ID
-  const [loading, setLoading]             = useState(true);
-  const [dropdownError, setDropdownError] = useState('');
   const [loginLoading, setLoginLoading]   = useState(false);
 
   // Dashboard data
@@ -132,73 +120,6 @@ export default function Login() {
   const mk  = activeMenu.replace(/\s/g, '');
   const att = attachments[mk] || [];
   const rec = records[mk]     || [];
-
-  // Fetch dropdown data from API
-  useEffect(() => {
-    const fetchDropdownData = async () => {
-      try {
-        setLoading(true);
-        setDropdownError('');
-        
-        // Fetch data from lookup endpoints (colleges and campuses first)
-        try {
-          const [collegesData, campusesData] = await Promise.all([
-            lookupAPI.getColleges(),
-            lookupAPI.getCampuses(),
-          ]);
-
-          console.log('Colleges data received:', collegesData);
-          console.log('Campuses data received:', campusesData);
-
-          // Store full college objects with IDs for department filtering  
-          setColleges(collegesData);
-          setCampuses(campusesData.map(item => item.name || item.title || item));
-          
-        } catch (error) {
-          console.error('Failed to fetch colleges and campuses:', error);
-          setColleges([]);
-          setCampuses([]);
-        }
-        
-      } catch (error) {
-        console.error('Failed to fetch dropdown data:', error);
-        setDropdownError('Failed to load dropdown options. Please check your connection to the backend API.');
-        
-        // No fallback data - keep arrays empty if API fails
-        setDepartments([]);
-        setColleges([]);
-        setCampuses([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchDropdownData();
-  }, []);
-
-  // Handle college selection and fetch corresponding departments
-  const handleCollegeChange = async (collegeId) => {
-    console.log('College selected:', collegeId);
-    console.log('Available colleges:', colleges);
-    
-    setSelectedCollegeId(collegeId);
-    setCollege(collegeId);
-    setDept(''); // Clear department selection
-    
-    if (collegeId) {
-      try {
-        console.log('Fetching departments for college ID:', collegeId);
-        const departmentsData = await lookupAPI.getDepartmentsByCollege(collegeId);
-        console.log('Received departments data:', departmentsData);
-        setFilteredDepartments(departmentsData.map(item => item.name || item.title || item));
-      } catch (error) {
-        console.error('Failed to fetch departments for college:', error);
-        setFilteredDepartments([]);
-      }
-    } else {
-      setFilteredDepartments([]);
-    }
-  };
 
   // Auth handlers
   const handleLogin = async () => {
@@ -243,20 +164,8 @@ export default function Login() {
 
   const handleSignup = async () => {
     setSignupError('');
-    
-    // Check if dropdown data is available
-    if (colleges.length === 0 || campuses.length === 0) {
-      setSignupError('Required data is not available. Please ensure the backend API is running.');
-      return;
-    }
-    
-    // Check if college is selected and departments are loaded
-    if (!college || filteredDepartments.length === 0) {
-      setSignupError('Please select a college first, then select a department.');
-      return;
-    }
-    
-    if (!fullName.trim() || !signupEmail.trim() || !signupPass || !dept || !college || !campus) { 
+
+    if (!fullName.trim() || !signupEmail.trim() || !signupPass) {
       setSignupError('Please fill in all fields.'); 
       return; 
     }
@@ -271,12 +180,9 @@ export default function Login() {
         full_name: fullName,
         email: signupEmail,
         password: signupPass,
-        department_name: dept,    // Changed field name to match API
-        college_name: college,    // Changed from 'role' to 'college_name'
-        campus_name: campus,      // Changed field name to match API
       };
 
-      await authAPI.signup(userData);        // Changed from 'register' to 'signup'
+      await authAPI.signup(userData);
       alert('Registration successful! You can now log in.');
       setView('login');
       
@@ -285,9 +191,6 @@ export default function Login() {
       setSignupEmail('');
       setSignupPass('');
       setRepeatPass('');
-      setDept('');
-      setCollege('');     // Changed from 'setRole'
-      setCampus('');
       
     } catch (error) {
       console.error('Registration failed:', error);
@@ -457,52 +360,10 @@ export default function Login() {
           <div style={{ ...S.authFormInner, maxWidth: '460px' }}>
             <h2 style={S.authHeading}>Sign Up</h2>
             {signupError && <div style={S.errorBox}>{signupError}</div>}
-            {dropdownError && <div style={{ ...S.errorBox, backgroundColor: '#fef3cd', color: '#856404', borderColor: '#ffeaa7' }}>{dropdownError}</div>}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <input style={S.inp} type="text" placeholder="Full Name"
                 value={fullName} onChange={e => setFullName(e.target.value)} 
                 onKeyDown={handleSignupKeyDown} />
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <select 
-                  style={{ ...S.inp, ...S.sel, flex: 1 }} 
-                  value={college} 
-                  onChange={e => handleCollegeChange(e.target.value)}
-                  disabled={loading || colleges.length === 0}
-                >
-                  <option value="">
-                    {loading ? 'Loading colleges...' : 
-                     colleges.length === 0 ? 'No colleges available' : 
-                     'Select College'}
-                  </option>
-                  {colleges.map(c => <option key={c.id || c} value={c.id || c}>{c.name || c}</option>)}
-                </select>
-                <select 
-                  style={{ ...S.inp, ...S.sel, flex: 1 }} 
-                  value={dept} 
-                  onChange={e => setDept(e.target.value)}
-                  disabled={!college || filteredDepartments.length === 0}
-                >
-                  <option value="">
-                    {!college ? 'First select college' : 
-                     filteredDepartments.length === 0 ? 'No departments available' : 
-                     'Select Department'}
-                  </option>
-                  {filteredDepartments.map(d => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </div>
-              <select 
-                style={{ ...S.inp, ...S.sel }} 
-                value={campus} 
-                onChange={e => setCampus(e.target.value)}
-                disabled={loading || campuses.length === 0}
-              >
-                <option value="">
-                  {loading ? 'Loading campuses...' : 
-                   campuses.length === 0 ? 'No campuses available' : 
-                   'Select Campus'}
-                </option>
-                {campuses.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
               <input style={S.inp} type="email" placeholder="Your email"
                 value={signupEmail} onChange={e => setSignupEmail(e.target.value)} 
                 onKeyDown={handleSignupKeyDown} />
@@ -513,17 +374,10 @@ export default function Login() {
                 value={repeatPass} onChange={e => setRepeatPass(e.target.value)} 
                 onKeyDown={handleSignupKeyDown} />
               <button 
-                style={{ 
-                  ...S.submitBtn, 
-                  opacity: (loading || colleges.length === 0 || campuses.length === 0) ? 0.6 : 1,
-                  cursor: (loading || colleges.length === 0 || campuses.length === 0) ? 'not-allowed' : 'pointer'
-                }} 
+                style={S.submitBtn}
                 onClick={handleSignup}
-                disabled={loading || colleges.length === 0 || campuses.length === 0}
               >
-                {loading ? 'Loading...' : 
-                 (colleges.length === 0 || campuses.length === 0) ? 'Backend Required' : 
-                 'Sign Up'}
+                Sign Up
               </button>
               <p style={{ ...S.switchText, textAlign: 'center' }}>
                 Already have an account?{' '}
